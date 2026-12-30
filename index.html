@@ -1,0 +1,258 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Chromatic Studio</title>
+<meta name="claude:search" content="A painting study app for traditional painters. Load a reference photo, block it into flat colours or tonal values, pick colours, add composition guides, simulate optical filters, estimate paint mixes and keep a paint shelf. Dark studio look.">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1d1f21;--p:#27292c;--l:#3a3d41;--t:#e9e6e0;--m:#9b9a96;--a:#d9b36c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.4 "Instrument Sans",system-ui,sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+main{max-width:900px;margin:auto;padding:12px}section{display:none}section.on{display:block}h1{font-size:30px;margin:12px 0}h2{font-size:17px;margin:20px 0 8px}
+button,select,input,.btn{font:inherit;color:var(--t);background:var(--p);border:1px solid var(--l);border-radius:8px;padding:8px 12px;min-height:40px}
+button[aria-pressed=true],.pri{background:var(--a);color:#1d1f21;border-color:var(--a)}
+input[type=range]{width:100%;padding:0;background:none;border:0;accent-color:var(--a)}input[type=color]{padding:3px;width:56px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}label{display:block;color:var(--m);font-size:13px}
+#stage{height:52vh;background:#151617;border-radius:6px;touch-action:none;width:100%;display:block}
+.sw{display:flex;height:52px;border-radius:6px;overflow:hidden}.sw button{flex:1;border:0;border-radius:0;padding:0;min-width:14px}
+.chip{width:44px;height:44px;border-radius:50%;border:1px solid var(--l);padding:0}
+.card{background:var(--p);border-radius:10px;padding:10px;margin:8px 0;display:flex;gap:10px;align-items:center}.card div{flex:1}
+small{color:var(--m)}.big{height:90px;border-radius:8px;flex:1;display:flex;align-items:end;padding:6px;font-size:13px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--p);border-top:1px solid var(--l);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;border:0;background:none;border-radius:0;min-height:60px;font-size:12px;padding:4px}nav button[aria-pressed=true]{background:none;color:var(--a)}nav b{display:block;font-size:20px;font-weight:400}
+#toast{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));left:50%;translate:-50%;background:var(--t);color:#1d1f21;padding:8px 14px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .2s}
+#tab{position:fixed;right:0;top:42%;z-index:6;writing-mode:vertical-rl;padding:14px 8px;border-radius:10px 0 0 10px;background:var(--a);color:#1d1f21;border:0}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(320px,80vw);z-index:7;background:var(--bg);border-left:1px solid var(--l);padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(20px + env(safe-area-inset-bottom,0px));overflow:auto;translate:100%;visibility:hidden;transition:translate .2s,visibility .2s}
+#drawer.open{translate:0;visibility:visible}#tab[hidden],#bar{display:none}
+body.full{padding-bottom:env(safe-area-inset-bottom,0px)}body.full nav{display:none}body.full #study>:not(.keep){display:none}
+body.full #bar{display:flex}body.full #bar h2{margin:0 8px}body.full #stage{height:62vh}
+@media(prefers-reduced-motion:reduce){#drawer{transition:none}}
+</style></head><body><main>
+
+<section id="home"><h1>Chromatic Studio</h1><p>See the shapes, values and colours before you pick up a brush.</p>
+<div class="row"><label class="btn pri">Upload a photo<input type="file" accept="image/*" hidden class="file"></label><label class="btn">Use camera<input type="file" accept="image/*" capture="environment" hidden class="file"></label></div>
+<h2>Saved studies</h2><div id="studies"></div></section>
+
+<section id="study">
+<div class="row" id="views"></div>
+<canvas id="stage" aria-label="Reference canvas. Drag to move, pinch to zoom, tap to pick a colour."></canvas>
+<div class="row"><label>Head and pose study<br><select id="fig"><option>None</option><option>Head</option><option>Pose</option></select></label><button id="adj" aria-pressed="true" title="Turn off to draw, pan or pick colours">Move guide</button></div><div id="figtools"></div>
+<div id="tools" hidden><div class="row"><select id="brush" aria-label="Brush"><option>Pencil</option><option>Round</option><option>Flat</option><option>Soft</option><option>Eraser</option></select><input type="color" id="ink" value="#222222" aria-label="Brush colour"><button id="usePick">Use picked colour</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="wipe">Clear drawing</button></div><label>Brush size<input type="range" id="bs" min="2" max="60" value="8"></label><label>Brush opacity<input type="range" id="bo" min="5" max="100" value="100"></label><label>Reference visibility (0 to draw freehand)<input type="range" id="trace" min="0" max="100" value="35"></label><small>One finger draws. Two fingers move and zoom.</small></div>
+<div class="row"><button id="split" aria-pressed="false" title="Original on the left, study on the right">Compare</button><button id="fit">Fit</button><button id="rot" title="Rotate 90°">Rotate</button><button id="crop" title="Crop to what is visible">Crop to view</button><button id="clr">Clear markers</button></div>
+<div class="row"><label>Colours<br><select id="k"></select></label><label>Values<br><select id="v"><option value="2">2 (notan)</option><option>3</option><option selected>4</option><option>5</option></select></label><label>Guide<br><select id="guide"><option>None</option><option>Grid</option><option>Thirds</option><option>Golden ratio</option><option>Diagonals</option><option>Symmetry</option><option>Perspective</option></select></label></div>
+<div id="sliders"></div>
+<h2>Filters</h2><div id="filters"></div>
+<h2>Picked colour</h2><div id="picked"><small>Tap the image to pick a colour.</small></div>
+<h2>Main colours</h2><div class="sw" id="pal"></div><div class="row"><button id="savePal">Save palette</button></div>
+<h2>Keep this study</h2><div class="row"><input id="name" placeholder="Study name" aria-label="Study name"><input id="folder" placeholder="Folder" aria-label="Folder"><button id="save" class="pri">Save study</button><button data-x="png">Export PNG</button><button data-x="jpeg">Export JPEG</button></div></section>
+
+<section id="lab"><h2>Mix your paints</h2><small>These are screen estimates. Real pigments vary by brand, thickness and drying (acrylics usually dry darker), so test a swatch.</small>
+<div id="parts"></div><div class="row" id="result"></div><div id="recipe"></div>
+<h2>Tints, tones and shades</h2><div id="ramps"></div>
+<h2>Colour wheel from your red, yellow and blue</h2><div class="sw" id="wheel"></div><small id="wheelinfo">Tap a swatch for its recipe.</small></section>
+
+<section id="paints"><h2>Your paint shelf</h2><div id="shelf"></div>
+<h2 id="formTitle">Add a paint</h2><div class="row"><input id="pn" placeholder="Colour name" aria-label="Colour name"><input id="pb" list="brands" placeholder="Brand" aria-label="Brand"><datalist id="brands"><option>Liquitex</option><option>Winsor &amp; Newton</option><option>Golden</option><option>Brustro</option><option>Camel</option><option>Arteza</option><option>Amsterdam</option></datalist><input id="pc" placeholder="Pigment code" aria-label="Pigment code"><input id="ph" type="color" value="#888888" aria-label="Colour">
+<select id="pt" aria-label="Paint type"><option>Acrylic</option><option>Oil</option><option>Watercolour</option><option>Gouache</option></select><select id="po" aria-label="Opacity"><option>Opaque</option><option>Semi-opaque</option><option>Semi-transparent</option><option>Transparent</option></select><input id="pl" placeholder="Lightfastness" aria-label="Lightfastness"><button id="addPaint" class="pri">Save paint</button></div></section>
+
+<section id="set"><h2>Saved palettes</h2><div id="palettes"></div><h2>Your data</h2><p><small>Everything stays in this browser on this device. Photos are not uploaded.</small></p><button id="backup">Export paints and palettes</button></section>
+</main><nav id="nav"></nav><div id="toast" role="status"></div>
+
+<script>
+const $=s=>document.querySelector(s),el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(t.h);t.h=setTimeout(()=>t.style.opacity=0,2200)};
+/* colour maths */
+const lin=c=>(c/=255)<=.04045?c/12.92:((c+.055)/1.055)**2.4, gam=c=>Math.round(255*(c<=.0031308?c*12.92:1.055*c**(1/2.4)-.055));
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)), hex=a=>'#'+a.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+function lab([r,g,b]){r=lin(r);g=lin(g);b=lin(b);const l=Math.cbrt(.4122*r+.5363*g+.0514*b),m=Math.cbrt(.2119*r+.6807*g+.1074*b),s=Math.cbrt(.0883*r+.2817*g+.63*b);return[.2105*l+.7936*m-.0041*s,1.978*l-2.4286*m+.4506*s,.0259*l+.7828*m-.8087*s]}
+function hsl([r,g,b]){r/=255;g/=255;b/=255;const M=Math.max(r,g,b),n=Math.min(r,g,b),d=M-n,l=(M+n)/2;let h=0;if(d)h=M==r?((g-b)/d+6)%6:M==g?(b-r)/d+2:(r-g)/d+4;return[Math.round(h*60),Math.round(d?d/(1-Math.abs(2*l-1))*100:0),Math.round(l*100)]}
+function hslHex(h,s,l){s/=100;l/=100;const f=n=>{const k=(n+h/30)%12;return 255*(l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1)))};return hex([f(0),f(8),f(4)])}
+/* Kubelka-Munk style pigment estimate */
+function mix(list){const ks=[0,0,0];let w=0;for(const[p,n]of list){const q=n*(/phthalo/i.test(p.name)?2.5:/white/i.test(p.name)?.8:1);if(!q)continue;w+=q;rgb(p.hex).forEach((c,i)=>{const R=Math.max(lin(c),.005);ks[i]+=q*(1-R)**2/(2*R)})}return hex(ks.map(k=>{k/=w||1;return gam(1+k-Math.sqrt(k*k+2*k))}))}
+/* state */
+let db,paints=[['Titanium white','#f4f3ee'],['Cadmium yellow hue','#ffd400'],['Cadmium red hue','#d5281f'],['Ultramarine','#25328f'],['Phthalo blue','#0b2a6f'],['Sap green','#44611f'],['Burnt umber','#5a3524'],['Ivory black','#211f1d']].map(([name,h])=>({name,hex:h,brand:'',code:'',type:'Acrylic',op:'',lf:''})),palettes=[],studies=[],parts={},editing=null;
+const open=new Promise(r=>{try{const q=indexedDB.open('chromatic',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(db=q.result);q.onerror=()=>r()}catch{r()}});
+const get=k=>new Promise(r=>{if(!db)return r();const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()});
+function put(k,v){if(!db)return toast('Saving is unavailable in this browser');try{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.onerror=()=>toast('Could not save')}catch{toast('Could not save')}}
+/* image worker */
+function process(d,w,h,o){
+ const smooth=(src)=>{const out=new Uint8ClampedArray(src),T=12+o.edge*.9;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;let r=0,g=0,b=0,n=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=w||Y>=h)continue;const j=(Y*w+X)*4;if(Math.abs(src[j]-src[i])+Math.abs(src[j+1]-src[i+1])+Math.abs(src[j+2]-src[i+2])<(100-T*.6)*1.6){r+=src[j];g+=src[j+1];b+=src[j+2];n++}}out[i]=r/n;out[i+1]=g/n;out[i+2]=b/n}return out};
+ const s=smooth(smooth(d)),N=w*h,sample=[];for(let i=0;i<N;i+=Math.max(1,N/6000|0))sample.push([s[i*4],s[i*4+1],s[i*4+2]]);
+ const avg=a=>[0,1,2].map(c=>a.reduce((t,p)=>t+p[c],0)/a.length),dist=(p,q)=>2*(p[0]-q[0])**2+4*(p[1]-q[1])**2+3*(p[2]-q[2])**2;
+ let boxes=[sample];while(boxes.length<o.k){let best=-1,bc=0,score=0;boxes.forEach((b,i)=>{for(let c=0;c<3;c++){let lo=255,hi=0;for(const p of b){lo=Math.min(lo,p[c]);hi=Math.max(hi,p[c])}const v=(hi-lo)*Math.sqrt(b.length);if(v>score){score=v;best=i;bc=c}}});if(best<0)break;const b=boxes[best].sort((a,z)=>a[bc]-z[bc]),m=b.length>>1;boxes.splice(best,1,b.slice(0,m),b.slice(m))}
+ let cs=boxes.map(avg);const near=p=>{let m=0,v=1e9;cs.forEach((c,i)=>{const q=dist(p,c);if(q<v){v=q;m=i}});return m};
+ for(let it=0;it<8;it++){const g=cs.map(()=>[]);sample.forEach(p=>g[near(p)].push(p));cs=g.map((a,i)=>a.length?avg(a):cs[i])}
+ cs=cs.filter((c,i)=>!cs.slice(0,i).some(q=>dist(c,q)<(o.tol*2)**2));
+ let lb=new Uint8Array(N);for(let i=0;i<N;i++)lb[i]=near([s[i*4],s[i*4+1],s[i*4+2]]);
+ const clean=new Uint8Array(lb),n=new Uint16Array(16);for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){n.fill(0);let m=lb[y*w+x];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const l=lb[(y+dy)*w+x+dx];if(++n[l]>4)m=l}clean[y*w+x]=m}
+ const out=new Uint8ClampedArray(d.length),count=cs.map(()=>0);for(let i=0;i<N;i++){const c=cs[clean[i]];count[clean[i]]++;out.set([c[0],c[1],c[2],255],i*4)}
+ return{out,s,pal:cs.map((c,i)=>({c:c.map(Math.round),p:count[i]/N})).filter(x=>x.p>0).sort((a,b)=>b.p-a.p)}}
+let worker;try{worker=new Worker(URL.createObjectURL(new Blob(['const process='+process+';onmessage=e=>{const{id,a}=e.data;postMessage({id,r:process(...a)})}'],{type:'text/javascript'})))}catch{}
+let job=0,last;
+function run(){const id=++job,a=last=[base.getContext('2d').getImageData(0,0,base.width,base.height).data,base.width,base.height,{k:+$('#k').value,tol:S.tol,edge:S.edge}];if(worker){worker.onmessage=e=>{if(e.data.id===job)done(e.data.r)};worker.onerror=()=>{worker=null;done(process(...last))};worker.postMessage({id,a})}else setTimeout(()=>{if(id===job)done(process(...a))},20)}
+/* studio */
+let src=null,base=el('canvas'),layers={},view='Original',S={bright:100,contrast:100,sat:100,tol:8,edge:50,bal:0},cam={z:1,x:0,y:0},marks=[],pal=[],split=false,picked=null,curId=null;
+const cv=$('#stage'),ctx=cv.getContext('2d');
+const canvasOf=(data,w,h)=>{const c=el('canvas',{width:w,height:h});c.getContext('2d').putImageData(new ImageData(data,w,h),0,0);return c};
+function prep(){if(!src)return;const f=Math.min(1,700/Math.max(src.width,src.height));base.width=Math.round(src.width*f);base.height=Math.round(src.height*f);const x=base.getContext('2d',{willReadFrequently:true});x.filter=`brightness(${S.bright}%) contrast(${S.contrast}%) saturate(${S.sat}%)`;x.drawImage(src,0,0,base.width,base.height);applyFilters(x);layers={Original:base,Unedited:src};ensureInk();tonal();draw();run()}
+function done(r){const w=base.width,h=base.height;layers.Colour=canvasOf(r.out,w,h);pal=r.pal;tonal(r.s);showPal();draw()}
+let smoothed;
+function tonal(s){if(s)smoothed=s;const w=base.width,h=base.height,d=base.getContext('2d').getImageData(0,0,w,h).data,n=+$('#v').value,sm=smoothed&&smoothed.length==d.length?smoothed:d,g=new Uint8ClampedArray(d.length),t=new Uint8ClampedArray(d.length),L=new Float32Array(w*h);
+for(let i=0;i<w*h;i++){const j=i*4,y=.2126*d[j]+.7152*d[j+1]+.0722*d[j+2];g.set([y,y,y,255],j);L[i]=.2126*sm[j]+.7152*sm[j+1]+.0722*sm[j+2];const q=Math.max(0,Math.min(n-1,Math.floor((L[i]+S.bal)/256*n))),v=q/(n-1)*235+10;t.set([v,v,v,255],j)}
+layers.Grey=canvasOf(g,w,h);layers.Values=canvasOf(t,w,h);poster(sm)}
+function poster(d){const n=(S.post||4)-1,o=new Uint8ClampedArray(d.length);for(let i=0;i<d.length;i+=4){for(let c=0;c<3;c++)o[i+c]=Math.round(Math.round(d[i+c]/255*n)*255/n);o[i+3]=255}layers.Poster=canvasOf(o,base.width,base.height)}
+const place=()=>{const W=cv.width,H=cv.height,s=Math.min(W/base.width,H/base.height)*cam.z;return{s,x:(W-base.width*s)/2+cam.x,y:(H-base.height*s)/2+cam.y,w:base.width*s,h:base.height*s}};
+function draw(){const d=devicePixelRatio||1;cv.width=cv.clientWidth*d;cv.height=cv.clientHeight*d;if(!src){ctx.fillStyle='#9b9a96';ctx.font=15*d+'px sans-serif';ctx.textAlign='center';ctx.fillText('Upload a photo from Home to begin',cv.width/2,cv.height/2);return}
+const p=place(),img=layers[view]||base;if(view=='Draw'){ctx.fillStyle='#f6f4ef';ctx.fillRect(p.x,p.y,p.w,p.h);ctx.globalAlpha=$('#trace').value/100;ctx.drawImage(base,p.x,p.y,p.w,p.h);ctx.globalAlpha=1;if(ink){ctx.drawImage(ink,p.x,p.y,p.w,p.h);if(live){ctx.globalAlpha=$('#bo').value/100;ctx.drawImage(buf,p.x,p.y,p.w,p.h);ctx.globalAlpha=1}}}else ctx.drawImage(img,p.x,p.y,p.w,p.h);
+if(split){ctx.save();ctx.beginPath();ctx.rect(0,0,cv.width/2,cv.height);ctx.clip();ctx.drawImage(base,p.x,p.y,p.w,p.h);ctx.restore();ctx.fillStyle='#d9b36c';ctx.fillRect(cv.width/2-d,0,2*d,cv.height)}
+guides(ctx,p,d);marks.forEach((m,i)=>{const x=p.x+m.x*p.w,y=p.y+m.y*p.h;ctx.beginPath();ctx.arc(x,y,9*d,0,7);ctx.fillStyle=m.hex;ctx.fill();ctx.lineWidth=2*d;ctx.strokeStyle='#fff';ctx.stroke();ctx.fillStyle='#fff';ctx.font=12*d+'px sans-serif';ctx.fillText(i+1,x+15*d,y-8*d)})}
+function guides(c,p,d){const g=$('#guide').value,L=(a,b,e,f)=>{c.moveTo(p.x+a*p.w,p.y+b*p.h);c.lineTo(p.x+e*p.w,p.y+f*p.h)},at=a=>a.forEach(t=>{L(t,0,t,1);L(0,t,1,t)});c.beginPath();
+if(g=='Grid'){const n=S.grid||4;for(let i=0;i<=n;i++)at([i/n])}if(g=='Thirds')at([1/3,2/3]);if(g=='Golden ratio')at([.382,.618]);if(g=='Diagonals'){L(0,0,1,1);L(1,0,0,1)}if(g=='Symmetry'){L(.5,0,.5,1);L(0,.5,1,.5)}
+if(g=='Perspective'){const h=(S.horizon??50)/100;L(0,h,1,h);for(let i=0;i<=4;i++){L(.5,h,i/4,0);L(.5,h,i/4,1)}}c.lineWidth=d;c.strokeStyle='#ffffffb0';c.stroke();figure(c,p,d)}
+/* head and pose */
+let grab=null,adj=true;
+const J=['head','neck','chest','pelvis','ls','le','lh','rs','re','rh','lp','lk','lf','rp','rk','rf'],BONES=[[0,1],[1,2],[2,3],[1,4],[4,5],[5,6],[1,7],[7,8],[8,9],[4,7],[3,10],[10,11],[11,12],[3,13],[13,14],[14,15],[10,13]];
+const POSES={Standing:'50,12 50,22 50,32 50,50 41,24 37,38 35,51 59,24 63,38 65,51 45,52 44,70 43,90 55,52 56,70 57,90',Sitting:'45,20 46,30 47,40 50,60 38,33 36,47 48,54 55,32 62,45 58,56 46,62 64,62 62,84 54,62 72,66 72,88',Action:'56,14 53,23 50,33 45,50 44,23 32,28 24,17 62,28 72,38 83,32 41,52 30,68 16,80 49,52 66,62 64,84'};
+const pose=n=>POSES[n].split(' ').map(q=>q.split(',').map(v=>v/100));
+const fg=()=>S.fig||(S.fig={type:'None',head:{x:.5,y:.4,size:22,turn:30,tilt:0,lean:0},pose:pose('Standing')});
+function figure(c,p,d){const f=fg();if(f.type=='None')return;c.save();c.lineCap='round';const P=q=>[p.x+q[0]*p.w,p.y+q[1]*p.h],line=(pts,col,w)=>{c.beginPath();pts.forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.strokeStyle=col;c.lineWidth=w*d;c.stroke()},dot=q=>{c.beginPath();c.arc(...q,5*d,0,7);c.fillStyle='#d9b36c';c.fill()};
+if(f.type=='Head'){const h=f.head,[cx,cy]=P([h.x,h.y]),R=h.size/100*Math.min(p.w,p.h),[a,b,g]=[h.turn,h.tilt,h.lean].map(v=>v*Math.PI/180);
+const rot=([x,y,z])=>{[x,z]=[x*Math.cos(a)+z*Math.sin(a),z*Math.cos(a)-x*Math.sin(a)];[y,z]=[y*Math.cos(b)+z*Math.sin(b),z*Math.cos(b)-y*Math.sin(b)];[x,y]=[x*Math.cos(g)-y*Math.sin(g),x*Math.sin(g)+y*Math.cos(g)];return[cx+x*R,cy+y*R,z]};
+const path=(a3,col='#7fd4ff')=>{const q=a3.map(rot);for(let i=1;i<q.length;i++){const front=q[i][2]+q[i-1][2]>-.05;line([q[i-1].slice(0,2),q[i].slice(0,2)],front?col:col+'40',front?2:1)}},ring=fn=>path(Array.from({length:49},(_,i)=>fn(i/48*2*Math.PI)));
+c.beginPath();c.arc(cx,cy,R,0,7);c.strokeStyle='#fff';c.lineWidth=d;c.stroke();
+ring(t=>[Math.sin(t),0,Math.cos(t)]);ring(t=>[0,Math.sin(t),Math.cos(t)]);for(const s of[-.74,.74])ring(t=>[s,.67*Math.sin(t),.67*Math.cos(t)]);
+const LV=[[-1,.35,'Top of skull'],[-.67,.74,'Hairline'],[0,1,'Brow'],[.18,.96,'Eyes'],[.67,.82,'Nose'],[.89,.8,'Mouth'],[1.34,.75,'Chin']];
+for(const[y,z,n]of LV){if(y!=0&&y>-1){const w=y>.5?.36:.6;path(Array.from({length:9},(_,i)=>{const x=(i/4-1)*w;return[x,y,z-x*x*.45]}),'#ffd27f')}if(h.lab!==false){const ty=rot([0,y,z])[1]+(y==.18?6*d:0);c.font=11*d+'px sans-serif';c.textAlign='left';c.lineWidth=3*d;c.strokeStyle='#000a';c.strokeText(n,cx+R*1.12,ty);c.fillStyle='#fff';c.fillText(n,cx+R*1.12,ty)}}
+if(h.feat!==false){const oval3=(x,y,z,rx,ry)=>path(Array.from({length:25},(_,i)=>{const t=i/24*2*Math.PI;return[x+rx*Math.cos(t),y+ry*Math.sin(t),z]}),'#9dffb0');
+for(const s of[-1,1]){oval3(s*.3,.18,.91,.15,.065);path([[s*.1,.02,.99],[s*.3,-.05,.95],[s*.52,.02,.83]],'#9dffb0');path([[s*.74,0,.02],[s*.8,.05,-.2],[s*.78,.45,-.18],[s*.74,.67,.02]],'#9dffb0')}
+path([[0,.02,1],[0,.55,1.08],[.15,.67,.86],[-.15,.67,.86],[0,.55,1.08]],'#9dffb0');path([[-.3,.89,.77],[-.1,.86,.86],[0,.89,.86],[.1,.86,.86],[.3,.89,.77],[0,1,.83],[-.3,.89,.77],[.3,.89,.77]],'#9dffb0')}
+for(const s of[-1,1])path([[s*.74,0,0],[s*.7,.65,.08],[s*.5,1.08,.45],[s*.16,1.33,.72],[0,1.34,.75]]);path([[0,.67,.75],[0,1.34,.75]]);if(adj&&c===ctx)dot([cx,cy])}
+else{const q=f.pose.map(P),len=(i,j)=>Math.hypot(q[i][0]-q[j][0],q[i][1]-q[j][1]),ang=(i,j)=>Math.atan2(q[j][1]-q[i][1],q[j][0]-q[i][0])-Math.PI/2,oval=(at,rx,ry,r)=>{c.beginPath();c.ellipse(...at,rx,ry,r,0,7);c.strokeStyle='#ffd27f';c.lineWidth=1.5*d;c.stroke()};
+BONES.forEach(([i,j])=>line([q[i],q[j]],'#7fd4ff',2.5));line([q[0],q[1],q[2],q[3]],'#ff8f7f',3);
+oval(q[0],len(0,1)*.45,len(0,1)*.62,ang(0,1));oval(q[2],len(4,7)*.38,len(1,3)*.34,ang(1,3));oval(q[3],len(10,13)*.8,len(2,3)*.3,ang(2,3));if(adj&&c===ctx)q.forEach(dot)}c.restore()}
+function spot(e){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1,p=place(),x=(e.clientX-r.left)*d,y=(e.clientY-r.top)*d;return{p,d,x,y,n:[(x-p.x)/p.w,(y-p.y)/p.h]}}
+function hit(e){const f=fg();if(!src||!adj||f.type=='None')return null;const s=spot(e),dist=q=>Math.hypot(s.p.x+q[0]*s.p.w-s.x,s.p.y+q[1]*s.p.h-s.y);if(f.type=='Head'){const h=f.head;return dist([h.x,h.y])<h.size/100*Math.min(s.p.w,s.p.h)*1.4?{off:[h.x-s.n[0],h.y-s.n[1]]}:null}let best=-1,v=28*s.d;f.pose.forEach((q,i)=>{const m=dist(q);if(m<v){v=m;best=i}});return best<0?null:{i:best,last:s.n}}
+function drag(e){const f=fg(),n=spot(e).n;if(f.type=='Head'){f.head.x=n[0]+grab.off[0];f.head.y=n[1]+grab.off[1]}else if(grab.i==3){f.pose=f.pose.map(q=>[q[0]+n[0]-grab.last[0],q[1]+n[1]-grab.last[1]]);grab.last=n}else f.pose[grab.i]=n}
+function figUI(){const f=fg(),box=$('#figtools');$('#fig').value=f.type;$('#adj').hidden=f.type=='None';box.replaceChildren();
+if(f.type=='Head')for(const[k,t,a,b]of[['size','Head size',5,60],['turn','Turn left or right',-90,90],['tilt','Look up or down',-45,45],['lean','Lean sideways',-60,60]])box.append(el('label',{},t,el('input',{type:'range',min:a,max:b,value:f.head[k],oninput(){f.head[k]=+this.value;draw()}})));
+if(f.type=='Head'){const set=(t,y)=>el('button',{textContent:t,onclick:()=>{Object.assign(f.head,{turn:y,tilt:0,lean:0});figUI();draw()}}),tog=(k,t)=>el('button',{textContent:t,ariaPressed:f.head[k]!==false,onclick:()=>{f.head[k]=f.head[k]===false;figUI();draw()}});
+box.append(el('div',{className:'row'},set('Front',0),set('Three-quarter',40),set('Profile',90),tog('feat','Features'),tog('lab','Labels')),el('details',{},el('summary',{textContent:'Loomis steps and ratios'}),el('ol',{},...['Draw a ball for the cranium.','Slice a flat oval off each side. Its width and height are about two thirds of the ball’s radius each way from the centre.','Mark the brow line round the middle and the centre line down the face.','Hairline to brow, brow to nose and nose to chin are three equal parts.','Drop the jaw from the side planes to the chin.','Place the features.'].map(t=>el('li',{textContent:t}))),el('ul',{},...['Eyes sit about halfway between the top of the head and the chin.','The face is about five eye-widths across, with one eye-width between the eyes.','The base of the nose is about as wide as that gap.','The mouth line is about one third of the way from nose to chin.','Mouth corners fall roughly under the pupils.','Ears run from the brow line to the base of the nose.'].map(t=>el('li',{textContent:t}))),el('small',{textContent:'These are average adult proportions. Measure your subject and note where it differs.'})))}
+if(f.type=='Pose')box.append(el('div',{className:'row'},...Object.keys(POSES).map(n=>el('button',{textContent:n,onclick:()=>{f.pose=pose(n);draw()}}))),el('small',{textContent:'Drag the dots onto the joints. Drag the hip-centre dot to move the whole figure.'}))}
+$('#fig').onchange=function(){fg().type=this.value;figUI();draw()};$('#adj').onclick=function(){adj=!adj;this.ariaPressed=adj;draw()};
+/* gestures */
+const pts=new Map();let moved=0;
+let ink=null,buf=el('canvas'),live=false,last2=null,hist=[],future=[],drawn=false;
+const ix=()=>ink.getContext('2d',{willReadFrequently:true}),snap=()=>ix().getImageData(0,0,ink.width,ink.height);
+function ensureInk(){if(ink&&ink.width==base.width&&ink.height==base.height)return;ink=el('canvas',{width:base.width,height:base.height});buf.width=base.width;buf.height=base.height;hist=[];future=[];drawn=false}
+const at=e=>{const r=cv.getBoundingClientRect(),d=devicePixelRatio||1,p=place();return[((e.clientX-r.left)*d-p.x)/p.s,((e.clientY-r.top)*d-p.y)/p.s]};
+function stamp(x,y){const k=$('#brush').value,er=k=='Eraser',c=er?ix():buf.getContext('2d'),R=$('#bs').value/2,col=$('#ink').value;c.save();c.translate(x,y);if(er){c.globalCompositeOperation='destination-out';c.globalAlpha=$('#bo').value/100}c.fillStyle=col;if(k=='Flat'){c.rotate(-Math.PI/4);c.fillRect(-R,-R/4,R*2,R/2)}else{if(k=='Soft'){const g=c.createRadialGradient(0,0,0,0,0,R);g.addColorStop(0,col+'30');g.addColorStop(1,col+'00');c.fillStyle=g}c.beginPath();c.arc(0,0,k=='Pencil'?Math.max(.6,R*.3):R,0,7);c.fill()}c.restore()}
+function stroke(a,b){const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])));for(let i=1;i<=n;i++)stamp(a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n)}
+function endStroke(keep){if(!live)return;live=false;if(keep){const c=ix();c.globalAlpha=$('#bo').value/100;c.drawImage(buf,0,0);c.globalAlpha=1;drawn=true}else ix().putImageData(hist.pop(),0,0);buf.getContext('2d').clearRect(0,0,buf.width,buf.height)}
+function step(from,to){if(!from.length||!ink)return;to.push(snap());ix().putImageData(from.pop(),0,0);drawn=true;draw()}
+$('#undo').onclick=()=>step(hist,future);$('#redo').onclick=()=>step(future,hist);
+$('#wipe').onclick=()=>{if(!ink)return;hist.push(snap());future=[];ix().clearRect(0,0,ink.width,ink.height);drawn=false;draw()};
+$('#usePick').onclick=()=>{if(picked)$('#ink').value=picked;else toast('Pick a colour in another view first')};$('#trace').oninput=()=>draw();
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);if(!pts.size){moved=0;grab=hit(e);if(!grab&&view=='Draw'&&src&&ink){hist.push(snap());if(hist.length>15)hist.shift();future=[];live=true;last2=at(e);stroke(last2,last2);draw()}}else{moved=99;grab=null;endStroke(false)}pts.set(e.pointerId,e)};
+cv.onpointermove=e=>{const o=pts.get(e.pointerId);if(!o)return;const d=devicePixelRatio||1,other=[...pts.values()].find(q=>q.pointerId!=e.pointerId);moved+=Math.hypot(e.clientX-o.clientX,e.clientY-o.clientY);
+if(grab&&!other){drag(e);pts.set(e.pointerId,e);draw();return}
+if(other){const a=Math.hypot(o.clientX-other.clientX,o.clientY-other.clientY),b=Math.hypot(e.clientX-other.clientX,e.clientY-other.clientY),z=Math.max(.5,Math.min(12,cam.z*b/(a||1))),r=cv.getBoundingClientRect(),mx=((e.clientX+other.clientX)/2-r.left)*d-cv.width/2,my=((e.clientY+other.clientY)/2-r.top)*d-cv.height/2,f=z/cam.z;cam={z,x:mx-(mx-cam.x)*f,y:my-(my-cam.y)*f}}else if(view=='Draw'){if(live){const q=at(e);stroke(last2,q);last2=q}}else{cam.x+=(e.clientX-o.clientX)*d;cam.y+=(e.clientY-o.clientY)*d}pts.set(e.pointerId,e);draw()};
+cv.onpointerup=cv.onpointercancel=e=>{pts.delete(e.pointerId);if(grab){grab=null;draw();return}if(view=='Draw'){endStroke(true);draw();return}if(e.type=='pointerup'&&moved<8&&src){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1,p=place(),x=((e.clientX-r.left)*d-p.x)/p.w,y=((e.clientY-r.top)*d-p.y)/p.h;if(x<0||y<0||x>=1||y>=1)return;const px=base.getContext('2d').getImageData(x*base.width-2,y*base.height-2,5,5).data,a=[0,1,2].map(c=>{let t=0;for(let i=c;i<100;i+=4)t+=px[i];return Math.round(t/25)});picked=hex(a);marks.push({x,y,hex:picked});showPicked();draw()}};
+cv.onwheel=e=>{e.preventDefault();cam.z=Math.max(.5,Math.min(12,cam.z*(e.deltaY<0?1.1:.9)));draw()};
+const chip=h=>el('button',{className:'chip',style:`background:${h}`,title:h,ariaLabel:'Colour '+h,onclick:()=>{picked=h;showPicked()}});
+function match(t){const T=lab(rgb(t));let best={e:9};const tryMix=l=>{const h=mix(l),m=lab(rgb(h)),e=Math.hypot(m[0]-T[0],m[1]-T[1],m[2]-T[2]);if(e<best.e)best={e,l,h}};const R=[1,2,3,5,8],n=paints.length;for(let i=0;i<n;i++){tryMix([[paints[i],1]]);for(let j=i+1;j<n;j++)for(const a of R)for(const b of R){tryMix([[paints[i],a],[paints[j],b]]);if(n<=16)for(let k=j+1;k<n;k++)for(const c of R)tryMix([[paints[i],a],[paints[j],b],[paints[k],c]])}}return best}
+const words=l=>l.map(([p,n])=>`${n} part${n>1?'s':''} ${p.name}`).join(' + ');
+function showPicked(){const[h,s,l]=hsl(rgb(picked)),temp=s<10?'Neutral':h<100||h>=300?'Warm':'Cool',out=el('div');$('#picked').replaceChildren(el('div',{className:'card'},chip(picked),el('div',{},`${picked.toUpperCase()}, ${temp.toLowerCase()}`,el('br'),el('small',{textContent:`RGB ${rgb(picked).join(', ')}. HSL ${h}°, ${s}%, ${l}%`}))),out);
+for(const[n,a]of[['Complement',[180]],['Analogous',[-30,30]],['Triad',[120,240]]])out.append(el('div',{className:'row'},el('small',{textContent:n}),...a.map(x=>chip(hslHex((h+x+360)%360,s,l)))));
+const t=picked,m=el('div',{className:'row'});out.append(el('button',{textContent:'Find a mix from my paints',onclick:()=>{const b=match(t);m.replaceChildren(...(b.l?[chip(b.h),el('span',{textContent:words(b.l)+(b.e>.08?' (rough match only)':' (estimate)')})]:['Add paints first']))}}),m)}
+function showPal(){$('#pal').replaceChildren(...pal.map(q=>el('button',{style:`background:${hex(q.c)};flex:${q.p+.03}`,title:`${hex(q.c)}, ${Math.round(q.p*100)}%`,ariaLabel:hex(q.c),onclick:()=>{picked=hex(q.c);showPicked()}})))}
+/* export and saving */
+let dl=null;window.claude?.use?.('downloads')?.then(x=>dl=x,()=>{});
+async function download(filename,data){try{if(dl)await dl.save({filename,data});else{const a=el('a',{href:URL.createObjectURL(data),download:filename});a.click()}}catch{toast('Export was not completed')}}
+document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{if(!src)return toast('Load a photo first');const c=el('canvas',{width:base.width,height:base.height}),x=c.getContext('2d');if(view=='Draw'){x.fillStyle='#f6f4ef';x.fillRect(0,0,c.width,c.height);x.drawImage(ink,0,0)}else x.drawImage(layers[view]||base,0,0);guides(x,{x:0,y:0,w:c.width,h:c.height},1);c.toBlob(q=>download(`study-${view.toLowerCase()}.${b.dataset.x}`,q),'image/'+b.dataset.x,.92)});
+const state=()=>({id:curId,name:$('#name').value||'Untitled study',folder:$('#folder').value,img:src.toDataURL('image/jpeg',.9),ink:drawn?ink.toDataURL():null,S,view,marks,k:$('#k').value,v:$('#v').value,guide:$('#guide').value});
+const autosave=()=>{if(src)put('current',state())};document.addEventListener('visibilitychange',autosave);addEventListener('pagehide',autosave);
+function load(url,st){const i=new Image();i.onload=()=>{const f=Math.min(1,1400/Math.max(i.width,i.height));src=el('canvas',{width:Math.round(i.width*f),height:Math.round(i.height*f)});src.getContext('2d').drawImage(i,0,0,src.width,src.height);S=st?{...st.S}:{bright:100,contrast:100,sat:100,tol:8,edge:50,bal:0};marks=st?[...st.marks]:[];curId=st?st.id:Date.now();view=st?st.view:'Original';cam={z:1,x:0,y:0};smoothed=null;pal=[];for(const k of['k','v','guide'])if(st)$('#'+k).value=st[k];$('#name').value=st?.name||'';$('#folder').value=st?.folder||'';ink=null;sliders();views();go('study');prep();if(st?.ink){const m=new Image();m.onload=()=>{ix().drawImage(m,0,0);drawn=true;draw()};m.src=st.ink}};i.onerror=()=>toast('That image could not be opened. Try a JPEG or PNG.');i.src=url}
+document.querySelectorAll('.file').forEach(f=>f.onchange=()=>{const x=f.files[0];if(!x)return;const r=new FileReader();r.onload=()=>load(r.result);r.readAsDataURL(x);f.value=''});
+$('#save').onclick=()=>{if(!src)return toast('Load a photo first');const s=state();studies=[s,...studies.filter(q=>q.id!==s.id)];put('studies',studies);lists();toast('Study saved')};
+$('#savePal').onclick=()=>{const c=[...new Set([...pal.map(q=>hex(q.c)),...marks.map(m=>m.hex)])];if(!c.length)return toast('Load a photo first');palettes.unshift({name:$('#name').value||'Palette '+(palettes.length+1),c});put('palettes',palettes);lists();toast('Palette saved')};
+$('#backup').onclick=()=>download('chromatic-studio.json',new Blob([JSON.stringify({paints,palettes},null,1)],{type:'application/json'}));
+const del=fn=>el('button',{textContent:'Delete',onclick(){if(this.textContent=='Delete'){this.textContent='Tap again';setTimeout(()=>this.textContent='Delete',2500)}else fn()}});
+function lists(){$('#studies').replaceChildren(...(studies.length?studies.map(s=>el('div',{className:'card'},el('div',{},s.name,el('br'),el('small',{textContent:s.folder})),el('button',{textContent:'Open',onclick:()=>load(s.img,s)}),del(()=>{studies=studies.filter(q=>q!==s);put('studies',studies);lists()}))).sort():[el('small',{textContent:'No saved studies yet.'})]));
+$('#palettes').replaceChildren(...palettes.map(p=>el('div',{className:'card'},el('div',{},p.name,el('div',{className:'sw'},...p.c.map(h=>el('button',{style:'background:'+h,title:h,onclick:()=>{navigator.clipboard?.writeText(h);toast(h)}})))),del(()=>{palettes=palettes.filter(q=>q!==p);put('palettes',palettes);lists()}))))}
+/* lab and shelf */
+function result(){const l=paints.map((p,i)=>[p,parts[i]||0]).filter(x=>x[1]),r=$('#result');if(!l.length){r.replaceChildren(el('small',{textContent:'Raise the parts of two or more paints.'}));$('#recipe').textContent='';$('#ramps').replaceChildren();return}
+const m=mix(l),tot=l.reduce((t,x)=>t+x[1],0),avg=hex([0,1,2].map(c=>l.reduce((t,[p,n])=>t+rgb(p.hex)[c]*n,0)/tot));
+r.replaceChildren(el('div',{className:'big',style:'background:'+m,textContent:'Paint estimate '+m}),el('div',{className:'big',style:'background:'+avg,textContent:'Screen RGB average '+avg}));$('#recipe').textContent=l.map(([p,n])=>`${p.name} ${Math.round(n/tot*100)}%`).join(', ');
+$('#ramps').replaceChildren(...[['Tint with white','#f4f3ee','white'],['Tone with grey','#808080','grey'],['Shade with black','#211f1d','black']].map(([t,h,n])=>el('div',{},el('label',{textContent:t}),el('div',{className:'sw'},...[0,.25,.6,1.5,4].map(q=>{const c=mix([[{name:'mix',hex:m},1],[{name:n,hex:h},q]]);return el('button',{style:'background:'+c,title:c,onclick:()=>toast(q?`1 part mix + ${q} ${n}`:'Your mix')})})))))}
+function lab_(){$('#parts').replaceChildren(...paints.map((p,i)=>{const out=el('small',{textContent:(parts[i]||0)+' parts'});return el('div',{className:'card'},el('span',{className:'chip',style:'background:'+p.hex}),el('div',{},p.name,el('input',{type:'range',min:0,max:10,value:parts[i]||0,ariaLabel:p.name+' parts',oninput(){parts[i]=+this.value;out.textContent=this.value+' parts';result()}})),out)}));result();
+const find=r=>paints.find(p=>r.test(p.name)),base3=[find(/cad.*red|red/i),find(/yellow/i),find(/ultramarine|blue/i)];$('#wheel').replaceChildren();if(base3.every(Boolean))for(let i=0;i<12;i++){const a=i/4|0,b=(a+1)%3,f=i%4,l=[[base3[a],4-f],[base3[b],f]].filter(x=>x[1]),c=mix(l);$('#wheel').append(el('button',{style:'background:'+c,title:words(l),ariaLabel:words(l),onclick:()=>$('#wheelinfo').textContent=words(l)}))}}
+function shelf(){$('#shelf').replaceChildren(...paints.map(p=>el('div',{className:'card'},el('span',{className:'chip',style:'background:'+p.hex}),el('div',{},p.name,el('br'),el('small',{textContent:[p.brand,p.code,p.type,p.op,p.lf].filter(Boolean).join(', ')})),el('button',{textContent:'Edit',onclick:()=>{editing=p;for(const[i,k]of F)$('#'+i).value=p[k]||$('#'+i).value*0||'';$('#formTitle').textContent='Edit '+p.name;$('#formTitle').scrollIntoView()}}),del(()=>{paints=paints.filter(q=>q!==p);savePaints()}))))}
+const F=[['pn','name'],['pb','brand'],['pc','code'],['ph','hex'],['pt','type'],['po','op'],['pl','lf']];
+function savePaints(){put('paints',paints);parts={};shelf();lab_()}
+$('#addPaint').onclick=()=>{if(!$('#pn').value.trim())return toast('Give the paint a colour name');const p=editing&&paints.includes(editing)?editing:{};for(const[i,k]of F)p[k]=$('#'+i).value;if(!paints.includes(p))paints.push(p);editing=null;for(const i of['pn','pb','pc','pl'])$('#'+i).value='';$('#formTitle').textContent='Add a paint';savePaints();toast('Paint saved')};
+/* filters: screen estimates worked out in linear RGB */
+const FX0={abs:'None',cc:'None',ccd:20,di:'None',ang:0,band:'Off',mid:550,wide:80,nd:0,pol:false,glare:50,comp:false};
+const fx=()=>S.flt||(S.flt={...FX0});
+const edge=(l,c,s)=>1/(1+Math.exp(-(l-c)/s)), bell=(l,c,s)=>Math.exp(-((l-c)**2)/(2*s*s));
+const GELS={Red:l=>edge(l,600,9),Orange:l=>edge(l,565,11),Yellow:l=>edge(l,505,11),Green:l=>bell(l,530,42),Blue:l=>bell(l,455,42),Cyan:l=>1-edge(l,585,14),Magenta:l=>1-.95*bell(l,540,42)};
+const DICHRO={Red:(l,k)=>edge(l,600*k,3),Green:(l,k)=>edge(l,500*k,3)-edge(l,575*k,3),Blue:(l,k)=>1-edge(l,495*k,3),Cyan:(l,k)=>1-edge(l,590*k,3),Magenta:(l,k)=>1-edge(l,500*k,3)+edge(l,590*k,3),Yellow:(l,k)=>edge(l,500*k,3)};
+const CC={Red:[0,1,1],Green:[1,0,1],Blue:[1,1,0],Cyan:[1,0,0],Magenta:[0,1,0],Yellow:[0,0,1]};
+function spectral(f,l){let t=1;if(f.abs!='None')t*=.9*GELS[f.abs](l);
+ if(f.di!='None')t*=.95*DICHRO[f.di](l,Math.sqrt(1-(Math.sin(f.ang*Math.PI/180)/2)**2));
+ if(f.band!='Off'){const b=edge(l,f.mid-f.wide/2,4)-edge(l,f.mid+f.wide/2,4);t*=f.band=='Bandpass'?b:1-b}return t}
+function gains(f){const g=[[610,28],[540,32],[455,27]].map(([c,w])=>{let a=0,b=0;for(let l=380;l<=720;l+=4){const q=bell(l,c,w);a+=q*spectral(f,l);b+=q}return a/b});
+ if(f.cc!='None')CC[f.cc].forEach((on,i)=>{if(on)g[i]*=10**(-f.ccd/100)});
+ let m=1;if(f.comp){const y=.2126*g[0]+.7152*g[1]+.0722*g[2];m=Math.min(8,1/(y||1))}
+ const dim=2**-f.nd*(f.pol?.45:1);return g.map(v=>v*m*dim)}
+function applyFilters(x){const f=fx(),g=gains(f);if(!f.pol&&g.every(v=>Math.abs(v-1)<.001))return;
+ const im=x.getImageData(0,0,base.width,base.height),d=im.data,lut=g.map(v=>Array.from({length:256},(_,c)=>gam(lin(c)*v)));
+ for(let i=0;i<d.length;i+=4){if(f.pol){const M=Math.max(d[i],d[i+1],d[i+2]),n=Math.min(d[i],d[i+1],d[i+2]),glare=Math.max(0,(M-160)/95)*(1-(M-n)/(M||1))*f.glare/100,k=1-.35*glare,sat=1+.25*f.glare/100,y=(d[i]+d[i+1]+d[i+2])/3;for(let c=0;c<3;c++)d[i+c]=(y+(d[i+c]-y)*sat)*k}
+  for(let c=0;c<3;c++)d[i+c]=lut[c][d[i+c]]}
+ x.putImageData(im,0,0)}
+function curve(c){const f=fx(),x=c.getContext('2d'),W=c.width,H=c.height;x.clearRect(0,0,W,H);const dim=2**-f.nd*(f.pol?.45:1);
+ for(let i=0;i<W;i++){const l=380+340*i/W,t=spectral(f,l)*dim*(f.cc=='None'?1:CC[f.cc][l>580?0:l>495?1:2]?10**(-f.ccd/100):1),hue=l<440?270:l<490?240-(l-440)*1.2:l<580?180-(l-490)*1.33:Math.max(0,60-(l-580)*1.5);
+  x.fillStyle=`hsl(${hue} 90% 55%/.25)`;x.fillRect(i,0,1,H);x.fillStyle=`hsl(${hue} 90% 55%)`;x.fillRect(i,H*(1-t),1,H*t)}}
+function filterUI(){const f=fx(),box=$('#filters'),plot=el('canvas',{width:340,height:70,style:'width:100%;height:70px;border-radius:6px;background:#151617',ariaLabel:'How much light the filters pass at each wavelength, violet to red'});
+ const apply=()=>{curve(plot);if(src)prep()},redo=()=>{filterUI();if(src)prep()};
+ const pick=(k,label,opts)=>el('label',{},label,el('br'),el('select',{onchange(){f[k]=this.value;redo()}},...opts.map(o=>el('option',{textContent:o,selected:o==f[k]}))));
+ const range=(k,label,a,b,step,unit)=>{const out=el('span',{textContent:`${label}: ${f[k]}${unit}`});return el('label',{},out,el('input',{type:'range',min:a,max:b,step,value:f[k],oninput(){f[k]=+this.value;out.textContent=`${label}: ${f[k]}${unit}`;curve(plot)},onchange:apply}))};
+ const check=(k,label)=>el('button',{textContent:label,ariaPressed:f[k],onclick:()=>{f[k]=!f[k];redo()}});
+ const names=o=>['None',...Object.keys(o)];
+ box.replaceChildren(plot,el('small',{textContent:'Light passed, violet to red. These are screen estimates from an ordinary photo.'}),
+  el('div',{className:'row'},pick('abs','Absorption (gel, glass, plastic)',names(GELS)),pick('cc','Colour compensating (CC)',names(CC)),pick('di','Dichroic (interference)',names(DICHRO)),pick('band','Bandpass or notch',['Off','Bandpass','Notch'])),
+  ...(f.cc!='None'?[range('ccd','CC strength',5,50,5,'')]:[]),
+  ...(f.di!='None'?[range('ang','Dichroic tilt (shifts towards blue)',0,45,1,'°')]:[]),
+  ...(f.band!='Off'?[range('mid','Centre wavelength',400,700,5,' nm'),range('wide','Band width',10,200,5,' nm')]:[]),
+  range('nd','Neutral density',0,6,.5,' stops'),
+  el('div',{className:'row'},check('pol','Polarizer'),check('comp','Match exposure'),el('button',{textContent:'Reset filters',onclick:()=>{S.flt={...FX0};redo()}})),
+  ...(f.pol?[range('glare','Glare reduction',0,100,5,'%'),el('small',{textContent:'A photo doesn’t record polarisation, so this only imitates the look on bright, pale highlights.'})]:[]));
+ curve(plot)}
+/* side panel and separate screens */
+const study=$('#study'),stage=$('#stage'),kRow=el('div',{className:'row'}),vRow=el('div',{className:'row'}),title=el('h2'),
+ back=el('button',{textContent:'‹ Back',onclick:()=>{view='Original';views();draw()}}),bar=el('div',{id:'bar',className:'row keep'},back,title),
+ shut=el('button',{textContent:'Close',onclick:()=>panel(false)}),drawer=el('aside',{id:'drawer',ariaLabel:'Adjustments'},shut),
+ tab=el('button',{id:'tab',textContent:'Adjust',hidden:true,ariaExpanded:false,onclick:()=>panel(!drawer.classList.contains('open'))});
+function panel(on){drawer.classList.toggle('open',on);tab.ariaExpanded=on}
+const gRow=$('#guide').closest('.row');kRow.append($('#k').parentElement);vRow.append($('#v').parentElement);gRow.after(kRow,vRow);
+const pOut=el('span'),pIn=el('input',{type:'range',min:2,max:8,oninput(){S.post=+this.value;pOut.textContent=`Poster levels: ${this.value}`;if(src){tonal();draw()}}}),pRow=el('label',{},pOut,pIn);vRow.after(pRow);
+drawer.append(gRow,$('#sliders'),$('#filters').previousElementSibling,$('#filters'));study.prepend(bar);document.body.append(tab,drawer);
+addEventListener('keydown',e=>{if(e.key=='Escape')panel(false)});
+function layout(){const on=study.classList.contains('on'),full=on&&!['Original','Unedited'].includes(view),was=document.body.classList.contains('full');
+ document.body.classList.toggle('full',full);tab.hidden=!on;if(!on)panel(false);title.textContent=view=='Draw'?'Drawing':view;
+ const row=q=>$(q).closest('.row'),h=q=>$(q).previousElementSibling;
+ const keep={Colour:[kRow,h('#picked'),$('#picked'),h('#pal'),$('#pal'),row('#savePal')],Grey:[h('#picked'),$('#picked')],Values:[vRow],Poster:[pRow],Draw:[row('#fig'),$('#figtools'),$('#tools')]}[view]||[];
+ const all=[stage,row('#split'),row('#save'),...keep];
+ for(const c of study.children)if(c!==bar)c.classList.toggle('keep',all.includes(c));
+ kRow.style.display=view=='Colour'?'':'none';vRow.style.display=view=='Values'?'':'none';pRow.style.display=view=='Poster'?'':'none';pIn.value=S.post||4;pOut.textContent=`Poster levels: ${pIn.value}`;if(full!=was)scrollTo(0,0)}
+/* shell */
+function go(id){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==id));[...$('#nav').children].forEach(b=>b.ariaPressed=b.dataset.id==id);layout();if(id=='study')draw()}
+for(const[id,i,t]of[['home','⌂','Home'],['study','▣','Studies'],['lab','◉','Colour Lab'],['paints','▤','Paint Library'],['set','⚙','Settings']]){const b=el('button',{onclick:()=>go(id)},el('b',{textContent:i}),t);b.dataset.id=id;$('#nav').append(b)}
+function views(){figUI();$('#tools').hidden=view!='Draw';$('#views').replaceChildren(...['Original','Unedited','Colour','Grey','Values','Poster','Draw'].map(v=>el('button',{textContent:v,ariaPressed:v==view,onclick:()=>{view=v;views();draw()}})));layout()}
+function sliders(){$('#sliders').replaceChildren(...[['bright','Brightness',50,150,100],['contrast','Contrast',50,200,100],['sat','Saturation',0,200,100],['tol','Colour tolerance (higher merges more)',0,40,8],['edge','Edge preservation',0,100,50],['bal','Light and shadow balance',-80,80,0],['grid','Grid divisions',2,12,4],['horizon','Perspective horizon',0,100,50]].map(([k,t,a,b,d])=>el('label',{},t,el('input',{type:'range',min:a,max:b,value:S[k]??d,oninput(){S[k]=+this.value;if(k=='grid'||k=='horizon')draw()},onchange(){if(k=='bal'){tonal();draw()}else if(k!='grid'&&k!='horizon')prep()}}))));filterUI()}
+for(const k of[2,3,4,5,6,8,10,12,16])$('#k').append(el('option',{textContent:k,selected:k==8}));
+$('#k').onchange=()=>src&&run();$('#v').onchange=()=>{if(src){tonal();view='Values';views();draw()}};$('#guide').onchange=draw;
+$('#split').onclick=function(){split=!split;this.ariaPressed=split;draw()};$('#fit').onclick=()=>{cam={z:1,x:0,y:0};draw()};$('#clr').onclick=()=>{marks=[];draw()};
+$('#rot').onclick=()=>{if(!src)return;if(drawn)return toast('Export or clear your drawing before rotating');const c=el('canvas',{width:src.height,height:src.width}),x=c.getContext('2d');x.translate(c.width,0);x.rotate(Math.PI/2);x.drawImage(src,0,0);src=c;marks=[];smoothed=null;prep()};
+$('#crop').onclick=()=>{if(!src)return;if(drawn)return toast('Export or clear your drawing before cropping');const p=place(),f=src.width/p.w,x=Math.max(0,-p.x*f),y=Math.max(0,-p.y*f),w=Math.min(src.width,(cv.width-p.x)*f)-x,h=Math.min(src.height,(cv.height-p.y)*f)-y;if(w<20||h<20)return toast('Bring the image into view first');const c=el('canvas',{width:Math.round(w),height:Math.round(h)});c.getContext('2d').drawImage(src,x,y,w,h,0,0,c.width,c.height);src=c;cam={z:1,x:0,y:0};marks=[];smoothed=null;prep()};
+addEventListener('resize',draw);
+views();sliders();go('home');lists();shelf();lab_();
+open.then(async()=>{paints=await get('paints')||paints;studies=await get('studies')||[];palettes=await get('palettes')||[];lists();shelf();lab_();const c=await get('current');if(c&&!src){load(c.img,c)}});
+</script></body></html>
